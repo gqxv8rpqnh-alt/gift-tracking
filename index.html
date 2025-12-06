@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gift Tracker</title>
+    
+    <!-- iOS Meta Tags for PWA -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Gift Tracker">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- App Icon (External CDN) -->
+    <link id="app-icon" rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/14026/14026369.png">
+    <link id="fav-icon" rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/14026/14026369.png">
+
+    <style>
+        /* Smooth interactions */
+        body { -webkit-tap-highlight-color: transparent; }
+        .slide-up { animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 select-none">
+    <div id="root"></div>
+
+    <!-- PWA Manifest Injection Script -->
+    <script>
+        const manifest = {
+            "name": "Gift Tracker",
+            "short_name": "Gifts",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#ffffff",
+            "theme_color": "#dc2626",
+            "icons": [
+                {
+                    "src": "https://cdn-icons-png.flaticon.com/512/14026/14026369.png",
+                    "sizes": "192x192",
+                    "type": "image/png"
+                },
+                {
+                    "src": "https://cdn-icons-png.flaticon.com/512/14026/14026369.png",
+                    "sizes": "512x512",
+                    "type": "image/png"
+                }
+            ]
+        };
+        const stringManifest = JSON.stringify(manifest);
+        const blob = new Blob([stringManifest], {type: 'application/json'});
+        const manifestURL = URL.createObjectURL(blob);
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = manifestURL;
+        document.head.appendChild(link);
+    </script>
+
+    <!-- React Application -->
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- ICONS (Inline SVGs to avoid dependencies) ---
+        const Icon = ({ path, size = 20, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {path}
+            </svg>
+        );
+
+        const Icons = {
+            Gift: (props) => <Icon {...props} path={<><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></>} />,
+            Truck: (props) => <Icon {...props} path={<><path d="M10 17h4"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5"/><path d="M14 17h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M2 17h2"/><path d="M2 5h9a1 1 0 0 1 1 1v11"/></>} />,
+            Package: (props) => <Icon {...props} path={<><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></>} />,
+            CheckCircle2: (props) => <Icon {...props} path={<><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></>} />,
+            Lightbulb: (props) => <Icon {...props} path={<><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2 1.5-3.5A6 6 0 0 0 6 8c0 1 .5 2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></>} />,
+            Plus: (props) => <Icon {...props} path={<><path d="M5 12h14"/><path d="M12 5v14"/></>} />,
+            Trash2: (props) => <Icon {...props} path={<><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></>} />,
+            Edit2: (props) => <Icon {...props} path={<><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></>} />,
+            Receipt: (props) => <Icon {...props} path={<><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></>} />,
+            X: (props) => <Icon {...props} path={<><path d="M18 6 6 18"/><path d="m6 6 12 12"/></>} />,
+            ChevronDown: (props) => <Icon {...props} path={<><path d="m6 9 6 6 6-6"/></>} />,
+            ChevronUp: (props) => <Icon {...props} path={<><path d="m18 15-6-6-6 6"/></>} />,
+            ImageIcon: (props) => <Icon {...props} path={<><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></>} />,
+            Database: (props) => <Icon {...props} path={<><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></>} />,
+            Download: (props) => <Icon {...props} path={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></>} />,
+            Upload: (props) => <Icon {...props} path={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></>} />,
+            Copy: (props) => <Icon {...props} path={<><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></>} />,
+            Clipboard: (props) => <Icon {...props} path={<><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></>} />,
+            Check: (props) => <Icon {...props} path={<><polyline points="20 6 9 17 4 12"/></>} />,
+            AlertCircle: (props) => <Icon {...props} path={<><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></>} />,
+            ExternalLink: (props) => <Icon {...props} path={<><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></>} />
+        };
+
+        // --- CONSTANTS ---
+        const LOCAL_STORAGE_KEY = 'gift_tracker_v1';
+        
+        const STATUS_OPTIONS = [
+            { id: 'idea', label: 'Idea', icon: Icons.Lightbulb, color: 'text-gray-500', bg: 'bg-gray-100' },
+            { id: 'ordered', label: 'Ordered', icon: Icons.Truck, color: 'text-blue-500', bg: 'bg-blue-50' },
+            { id: 'delivered', label: 'To Wrap', icon: Icons.Package, color: 'text-orange-500', bg: 'bg-orange-50' },
+            { id: 'wrapped', label: 'Wrapped', icon: Icons.CheckCircle2, color: 'text-green-500', bg: 'bg-green-50' },
+        ];
+
+        // --- UTILS ---
+        const compressImage = (file) => {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 600;
+                        const scaleSize = MAX_WIDTH / img.width;
+                        canvas.width = MAX_WIDTH;
+                        canvas.height = img.height * scaleSize;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', 0.6));
+                    };
+                };
+            });
+        };
+
+        const copyToClipboard = async (text) => {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch (err) {
+                try {
+                    const textArea = document.createElement("textarea");
+                    textArea.value = text;
+                    textArea.style.position = "fixed";
+                    textArea.style.left = "-9999px";
+                    document.body.appendChild(textArea);
+                    textArea.focus();
+                    textArea.select();
+                    const successful = document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    return successful;
+                } catch (fallbackErr) {
+                    return false;
+                }
+            }
+        };
+
+        // --- COMPONENTS ---
+
+        const StatusBadge = ({ statusId }) => {
+            const status = STATUS_OPTIONS.find(s => s.id === statusId) || STATUS_OPTIONS[0];
+            const IconComp = status.icon;
+            return (
+                <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${status.color} ${status.bg} border border-opacity-10 border-current shadow-sm`}>
+                    <IconComp size={12} />
+                    <span>{status.label}</span>
+                </div>
+            );
+        };
+
+        const DataModal = ({ isOpen, onClose, gifts, onImport }) => {
+            const [activeTab, setActiveTab] = useState('export');
+            const [importText, setImportText] = useState('');
+            const [feedback, setFeedback] = useState({ type: '', msg: '' });
+            const textareaRef = useRef(null);
+
+            useEffect(() => {
+                if (isOpen) {
+                    setFeedback({ type: '', msg: '' });
+                    setImportText('');
+                }
+            }, [isOpen, activeTab]);
+
+            const csvData = useMemo(() => {
+                const headers = ['Recipient', 'Gift Name', 'Cost', 'Status', 'Notes', 'Tracking'];
+                const escapeCSV = (str) => {
+                    if (!str) return '';
+                    const s = String(str);
+                    if (s.includes(',') || s.includes('"') || s.includes('\n')) return `"${s.replace(/"/g, '""')}"`;
+                    return s;
+                };
+                const rows = gifts.map(g => {
+                    const statusLabel = STATUS_OPTIONS.find(s => s.id === g.status)?.label || 'Idea';
+                    return [
+                        escapeCSV(g.recipient),
+                        escapeCSV(g.giftName),
+                        escapeCSV(g.cost),
+                        escapeCSV(statusLabel),
+                        escapeCSV(g.notes),
+                        escapeCSV(g.trackingNumber)
+                    ].join(',');
+                });
+                return [headers.join(','), ...rows].join('\n');
+            }, [gifts]);
+
+            if (!isOpen) return null;
+
+            const handleCopy = async () => {
+                if(await copyToClipboard(csvData)) {
+                    setFeedback({ type: 'success', msg: 'Copied!' });
+                    setTimeout(() => setFeedback({ type: '', msg: '' }), 2000);
+                } else {
+                    setFeedback({ type: 'error', msg: 'Manual copy needed.' });
+                }
+            };
+
+            const handleDownload = () => {
+                const blob = new Blob([csvData], { type: 'text/csv' });
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `gifts_${new Date().toISOString().split('T')[0]}.csv`;
+                a.click();
+            };
+
+            const handlePaste = async () => {
+                try {
+                    const text = await navigator.clipboard.readText();
+                    setImportText(text);
+                    setFeedback({ type: 'success', msg: 'Pasted!' });
+                } catch (err) {
+                    setFeedback({ type: 'info', msg: 'Paste manually.' });
+                    textareaRef.current?.focus();
+                }
+            };
+
+            const processImport = () => {
+                try {
+                    const lines = importText.split('\n').filter(l => l.trim());
+                    if (!lines.length) throw new Error("Empty");
+                    
+                    const startIndex = lines[0].toLowerCase().includes('recipient') ? 1 : 0;
+                    const newGifts = [];
+                    
+                    for (let i = startIndex; i < lines.length; i++) {
+                        // Simple CSV parse (handling quotes roughly)
+                        let row = lines[i];
+                        // Basic CSV regex fallback
+                        const matches = row.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || row.split(',');
+                        // Safer split that respects quotes loosely
+                        const cols = [];
+                        let inQuote = false;
+                        let val = '';
+                        for(let char of row) {
+                            if(char === '"') inQuote = !inQuote;
+                            else if(char === ',' && !inQuote) { cols.push(val); val = ''; }
+                            else val += char;
+                        }
+                        cols.push(val);
+                        
+                        const clean = (s) => s ? s.replace(/^"|"$/g, '').replace(/""/g, '"').trim() : '';
+
+                        const recipient = clean(cols[0]);
+                        const giftName = clean(cols[1]);
+                        const cost = parseFloat(clean(cols[2])?.replace(/[^0-9.]/g, '')) || 0;
+                        let statusText = (clean(cols[3]) || '').toLowerCase();
+                        let status = 'idea';
+                        if (statusText.includes('order')) status = 'ordered';
+                        else if (statusText.includes('wrap') && !statusText.includes('wrapped')) status = 'delivered';
+                        else if (statusText.includes('wrapped')) status = 'wrapped';
+                        const notes = clean(cols[4]);
+                        const trackingNumber = clean(cols[5]);
+
+                        if (recipient && giftName) newGifts.push({ recipient, giftName, cost, status, notes, trackingNumber });
+                    }
+
+                    if(!newGifts.length) throw new Error("No valid gifts");
+                    onImport(newGifts);
+                    setFeedback({ type: 'success', msg: `Imported ${newGifts.length} items!` });
+                    setTimeout(onClose, 1000);
+                } catch(e) {
+                    setFeedback({ type: 'error', msg: 'Format invalid.' });
+                }
+            };
+
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm fade-in">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh] slide-up">
+                        <div className="p-4 border-b flex justify-between items-center bg-gray-50">
+                            <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                                <Icons.Database className="text-blue-600" /> Data Manager
+                            </h2>
+                            <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded-full text-gray-500"><Icons.X /></button>
+                        </div>
+                        <div className="flex border-b">
+                            {['export','import'].map(t => (
+                                <button key={t} onClick={() => setActiveTab(t)} className={`flex-1 py-3 text-sm font-bold uppercase tracking-wider ${activeTab === t ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50' : 'text-gray-400'}`}>
+                                    {t}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="p-6 overflow-y-auto flex-1">
+                            {activeTab === 'export' ? (
+                                <div className="space-y-4">
+                                    <pre className="p-3 bg-slate-100 rounded border text-xs font-mono overflow-auto max-h-48 text-slate-600">{csvData || "Empty..."}</pre>
+                                    <div className="flex gap-3">
+                                        <button onClick={handleCopy} className="flex-1 flex justify-center items-center gap-2 py-3 border-2 border-slate-200 rounded-xl font-bold text-slate-600 hover:border-blue-500 hover:text-blue-600"><Icons.Copy size={18}/> Copy</button>
+                                        <button onClick={handleDownload} className="flex-1 flex justify-center items-center gap-2 py-3 bg-slate-800 text-white rounded-xl font-bold hover:bg-slate-900"><Icons.Download size={18}/> Download</button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="space-y-4 h-full flex flex-col">
+                                    <div className="relative flex-1">
+                                        <textarea ref={textareaRef} value={importText} onChange={e => setImportText(e.target.value)} placeholder="Paste CSV: Mom, Scarf, 20, Ordered, Note, Tracking#..." className="w-full h-48 p-4 rounded-xl border-2 border-slate-200 focus:border-blue-500 outline-none font-mono text-sm resize-none bg-slate-50"></textarea>
+                                        <button onClick={handlePaste} className="absolute top-3 right-3 p-2 bg-white border shadow-sm rounded-lg text-xs font-bold text-slate-500 hover:text-blue-600 flex gap-1"><Icons.Clipboard size={14}/> Paste</button>
+                                    </div>
+                                    <button onClick={processImport} disabled={!importText} className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold shadow-lg shadow-blue-200 hover:bg-blue-700 disabled:opacity-50">Process Import</button>
+                                </div>
+                            )}
+                        </div>
+                        <div className={`px-4 py-2 text-sm font-medium flex items-center gap-2 ${feedback.type === 'success' ? 'bg-green-100 text-green-700' : feedback.type === 'error' ? 'bg-red-100 text-red-700' : 'bg-gray-50 text-gray-500'}`}>
+                            {feedback.msg || 'Ready'}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const GiftModal = ({ isOpen, onClose, onSave, initialData }) => {
+            const [formData, setFormData] = useState({ recipient: '', giftName: '', cost: '', status: 'idea', notes: '', trackingNumber: '', receiptImage: null });
+
+            useEffect(() => {
+                if (isOpen) {
+                    setFormData(initialData ? { ...initialData, cost: initialData.cost || '' } : { recipient: '', giftName: '', cost: '', status: 'idea', notes: '', trackingNumber: '', receiptImage: null });
+                }
+            }, [isOpen, initialData]);
+
+            const handleFile = async (e) => {
+                if (e.target.files[0]) {
+                    const compressed = await compressImage(e.target.files[0]);
+                    setFormData(prev => ({ ...prev, receiptImage: compressed }));
+                }
+            };
+
+            if (!isOpen) return null;
+
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm fade-in">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col max-h-[90vh] slide-up">
+                        <div className="p-4 border-b flex justify-between items-center">
+                            <h2 className="text-lg font-bold text-gray-800">{initialData ? 'Edit Gift' : 'New Gift'}</h2>
+                            <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full"><Icons.X /></button>
+                        </div>
+                        <div className="p-6 overflow-y-auto space-y-5">
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Recipient</label>
+                                <input className="w-full p-3 bg-gray-50 rounded-xl border-2 border-transparent focus:bg-white focus:border-red-500 outline-none transition-all font-medium" placeholder="e.g. Mom" value={formData.recipient} onChange={e => setFormData({...formData, recipient: e.target.value})} autoFocus />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Gift Name</label>
+                                <input className="w-full p-3 bg-gray-50 rounded-xl border-2 border-transparent focus:bg-white focus:border-red-500 outline-none transition-all font-medium" placeholder="e.g. Scarf" value={formData.giftName} onChange={e => setFormData({...formData, giftName: e.target.value})} />
+                            </div>
+                            <div className="flex gap-4">
+                                <div className="flex-1">
+                                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Cost ($)</label>
+                                    <input type="number" className="w-full p-3 bg-gray-50 rounded-xl border-2 border-transparent focus:bg-white focus:border-red-500 outline-none transition-all font-medium" placeholder="0" value={formData.cost} onChange={e => setFormData({...formData, cost: e.target.value})} />
+                                </div>
+                                <div className="flex-1">
+                                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Status</label>
+                                    <select className="w-full p-3 bg-gray-50 rounded-xl border-2 border-transparent focus:bg-white focus:border-red-500 outline-none transition-all font-medium" value={formData.status} onChange={e => setFormData({...formData, status: e.target.value})}>
+                                        {STATUS_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                             <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Tracking Number</label>
+                                <input className="w-full p-3 bg-gray-50 rounded-xl border-2 border-transparent focus:bg-white focus:border-red-500 outline-none transition-all font-medium" placeholder="e.g. 1Z999..." value={formData.trackingNumber} onChange={e => setFormData({...formData, trackingNumber: e.target.value})} />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Receipt</label>
+                                <div className="flex items-center gap-3">
+                                    <label className="flex items-center gap-2 px-4 py-3 bg-gray-100 rounded-xl cursor-pointer hover:bg-gray-200 font-bold text-sm text-gray-600 transition-colors">
+                                        <Icons.ImageIcon size={18} /> {formData.receiptImage ? 'Change' : 'Upload'}
+                                        <input type="file" accept="image/*" className="hidden" onChange={handleFile} />
+                                    </label>
+                                    {formData.receiptImage && (
+                                        <div className="relative">
+                                            <img src={formData.receiptImage} className="h-12 w-12 object-cover rounded-lg border" />
+                                            <button onClick={() => setFormData({...formData, receiptImage: null})} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5"><Icons.X size={10}/></button>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Notes</label>
+                                <textarea className="w-full p-3 bg-gray-50 rounded-xl border-2 border-transparent focus:bg-white focus:border-red-500 outline-none transition-all font-medium h-20 resize-none" placeholder="Details..." value={formData.notes} onChange={e => setFormData({...formData, notes: e.target.value})}></textarea>
+                            </div>
+                        </div>
+                        <div className="p-4 border-t bg-gray-50 flex justify-end gap-3">
+                            <button onClick={onClose} className="px-5 py-2.5 font-bold text-gray-500 hover:bg-gray-200 rounded-xl">Cancel</button>
+                            <button onClick={() => onSave(formData)} disabled={!formData.recipient || !formData.giftName} className="px-6 py-2.5 bg-red-600 text-white font-bold rounded-xl shadow-lg shadow-red-200 hover:bg-red-700 disabled:opacity-50 disabled:shadow-none transition-all">Save Gift</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const ReceiptViewer = ({ src, onClose }) => {
+            if (!src) return null;
+            return (
+                <div className="fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-4 fade-in" onClick={onClose}>
+                    <button className="absolute top-4 right-4 text-white/50 hover:text-white"><Icons.X size={32}/></button>
+                    <img src={src} className="max-w-full max-h-[90vh] rounded shadow-2xl scale-in" onClick={e => e.stopPropagation()} />
+                </div>
+            );
+        };
+
+        // --- MAIN APP ---
+        const App = () => {
+            const [gifts, setGifts] = useState([]);
+            const [isModalOpen, setModalOpen] = useState(false);
+            const [isDataOpen, setDataOpen] = useState(false);
+            const [editingGift, setEditingGift] = useState(null);
+            const [viewReceipt, setViewReceipt] = useState(null);
+            const [expandedGroups, setExpandedGroups] = useState({});
+
+            // Load Data
+            useEffect(() => {
+                const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (saved) {
+                    try {
+                        const parsed = JSON.parse(saved);
+                        setGifts(parsed);
+                        // Auto expand
+                        const groups = {};
+                        parsed.forEach(g => groups[g.recipient] = true);
+                        setExpandedGroups(groups);
+                    } catch (e) { console.error("Data error", e); }
+                }
+            }, []);
+
+            // Save Data
+            useEffect(() => {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(gifts));
+            }, [gifts]);
+
+            const handleSave = (data) => {
+                const newGift = {
+                    ...data,
+                    cost: parseFloat(data.cost) || 0,
+                    id: editingGift ? editingGift.id : crypto.randomUUID(),
+                    updatedAt: new Date().toISOString()
+                };
+
+                if (editingGift) {
+                    setGifts(prev => prev.map(g => g.id === newGift.id ? newGift : g));
+                } else {
+                    setGifts(prev => [...prev, newGift]);
+                    setExpandedGroups(prev => ({ ...prev, [newGift.recipient]: true }));
+                }
+                setModalOpen(false);
+                setEditingGift(null);
+            };
+
+            const handleDelete = (id) => {
+                if (confirm("Delete this gift?")) {
+                    setGifts(prev => prev.filter(g => g.id !== id));
+                }
+            };
+
+            const handleImport = (newItems) => {
+                const processed = newItems.map(item => ({
+                    ...item,
+                    id: crypto.randomUUID(),
+                    updatedAt: new Date().toISOString()
+                }));
+                setGifts(prev => [...prev, ...processed]);
+                const newGroups = {...expandedGroups};
+                processed.forEach(p => newGroups[p.recipient] = true);
+                setExpandedGroups(newGroups);
+            };
+
+            const grouped = useMemo(() => {
+                const g = {};
+                gifts.forEach(gift => {
+                    if (!g[gift.recipient]) g[gift.recipient] = [];
+                    g[gift.recipient].push(gift);
+                });
+                return g;
+            }, [gifts]);
+
+            const stats = useMemo(() => ({
+                cost: gifts.reduce((a, b) => a + (b.cost || 0), 0),
+                wrapped: gifts.filter(g => g.status === 'wrapped').length,
+                total: gifts.length
+            }), [gifts]);
+
+            return (
+                <div className="min-h-screen pb-32">
+                    {/* Header */}
+                    <header className="bg-white/80 backdrop-blur-md sticky top-0 z-30 border-b border-gray-100">
+                        <div className="max-w-3xl mx-auto px-5 py-4">
+                            <div className="flex justify-between items-center mb-3">
+                                <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+                                    <span className="text-red-600"><Icons.Gift size={28}/></span>
+                                    Gift<span className="text-slate-400 font-light">Tracker</span>
+                                </h1>
+                                <div className="flex items-center gap-3">
+                                    <div className="px-3 py-1 bg-emerald-50 text-emerald-700 font-bold rounded-full text-sm border border-emerald-100">
+                                        ${stats.cost.toLocaleString()}
+                                    </div>
+                                    <button onClick={() => setDataOpen(true)} className="p-2 bg-slate-50 text-slate-400 hover:text-blue-600 rounded-full transition-colors"><Icons.Database /></button>
+                                </div>
+                            </div>
+                            {/* Progress */}
+                            <div className="h-2 bg-slate-100 rounded-full overflow-hidden flex">
+                                <div className="bg-red-500 transition-all duration-1000 ease-out" style={{ width: `${stats.total ? (stats.wrapped/stats.total)*100 : 0}%` }}></div>
+                            </div>
+                            <div className="flex justify-between mt-1 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                                <span>{stats.wrapped} Wrapped</span>
+                                <span>{stats.total - stats.wrapped} Remaining</span>
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* List */}
+                    <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+                        {!gifts.length && (
+                            <div className="text-center py-20 text-slate-300">
+                                <div className="inline-block p-6 bg-slate-100 rounded-full mb-4"><Icons.Gift size={48} /></div>
+                                <p className="text-xl font-bold text-slate-400">Your sack is empty!</p>
+                                <p className="mt-2 text-sm">Add a gift to get started.</p>
+                            </div>
+                        )}
+
+                        {Object.entries(grouped).sort((a,b) => a[0].localeCompare(b[0])).map(([recipient, items]) => {
+                            const total = items.reduce((s, i) => s + i.cost, 0);
+                            const open = expandedGroups[recipient];
+                            const allWrapped = items.every(i => i.status === 'wrapped');
+                            
+                            return (
+                                <div key={recipient} className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden transition-all">
+                                    <div onClick={() => setExpandedGroups(p => ({...p, [recipient]: !p[recipient]}))} 
+                                         className="p-4 flex items-center justify-between bg-white hover:bg-slate-50 cursor-pointer select-none">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`p-2 rounded-full ${allWrapped ? 'bg-green-100 text-green-600' : 'bg-red-50 text-red-500'}`}>
+                                                {allWrapped ? <Icons.CheckCircle2 size={18}/> : <Icons.Gift size={18}/>}
+                                            </div>
+                                            <div>
+                                                <h3 className="font-bold text-slate-800 text-lg leading-tight">{recipient}</h3>
+                                                <p className="text-xs font-medium text-slate-400">{items.length} items • ${total}</p>
+                                            </div>
+                                        </div>
+                                        <div className={`text-slate-300 transition-transform ${open ? 'rotate-180' : ''}`}><Icons.ChevronDown /></div>
+                                    </div>
+                                    
+                                    {open && (
+                                        <div className="divide-y divide-slate-50 bg-slate-50/30">
+                                            {items.map(gift => (
+                                                <div key={gift.id} className="p-4 pl-[4.5rem] relative group hover:bg-white transition-colors">
+                                                    {/* Timeline Line */}
+                                                    <div className="absolute left-[2.1rem] top-0 bottom-0 w-px bg-slate-200"></div>
+                                                    <div className="absolute left-[1.85rem] top-6 w-2.5 h-2.5 rounded-full bg-slate-300 ring-4 ring-white"></div>
+                                                    
+                                                    <div className="flex justify-between items-start gap-4">
+                                                        <div className="flex-1">
+                                                            <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                                <h4 className="font-bold text-slate-800">{gift.giftName}</h4>
+                                                                <StatusBadge statusId={gift.status} />
+                                                            </div>
+                                                            {gift.notes && <p className="text-sm text-slate-500 mb-2">{gift.notes}</p>}
+                                                            <div className="flex items-center gap-3 mt-2">
+                                                                {gift.receiptImage && (
+                                                                    <button onClick={(e) => { e.stopPropagation(); setViewReceipt(gift.receiptImage); }} className="text-xs font-bold text-blue-600 flex items-center gap-1 bg-blue-50 px-2 py-1 rounded hover:bg-blue-100">
+                                                                        <Icons.Receipt size={12}/> Receipt
+                                                                    </button>
+                                                                )}
+                                                                 {gift.trackingNumber && (
+                                                                    <a href={`https://www.google.com/search?q=${gift.trackingNumber}`} target="_blank" className="text-xs font-bold text-indigo-600 flex items-center gap-1 bg-indigo-50 px-2 py-1 rounded hover:bg-indigo-100">
+                                                                        <Icons.ExternalLink size={12}/> Track
+                                                                    </a>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <div className="font-bold text-slate-700">${gift.cost}</div>
+                                                            <div className="flex gap-1 mt-2 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                                                                <button onClick={() => { setEditingGift(gift); setModalOpen(true); }} className="p-1.5 text-slate-400 hover:text-blue-600 bg-white border rounded"><Icons.Edit2 size={14}/></button>
+                                                                <button onClick={() => handleDelete(gift.id)} className="p-1.5 text-slate-400 hover:text-red-600 bg-white border rounded"><Icons.Trash2 size={14}/></button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* FAB */}
+                    <button onClick={() => { setEditingGift(null); setModalOpen(true); }} className="fixed bottom-6 right-6 h-14 w-14 bg-red-600 text-white rounded-full shadow-xl shadow-red-300 flex items-center justify-center hover:bg-red-700 active:scale-95 transition-all z-40">
+                        <Icons.Plus size={28} strokeWidth={2.5} />
+                    </button>
+
+                    <GiftModal isOpen={isModalOpen} onClose={() => setModalOpen(false)} onSave={handleSave} initialData={editingGift} />
+                    <DataModal isOpen={isDataOpen} onClose={() => setDataOpen(false)} gifts={gifts} onImport={handleImport} />
+                    <ReceiptViewer src={viewReceipt} onClose={() => setViewReceipt(null)} />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
